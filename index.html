@@ -187,6 +187,7 @@ function h(tag, a, ...kids){
     const v = a[k];
     if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k.startsWith("aria-") && typeof v === "boolean") e.setAttribute(k, String(v));
     else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
   }
   for (const c of kids.flat()) if (c != null) e.append(c);
