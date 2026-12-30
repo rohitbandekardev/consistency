@@ -47,6 +47,7 @@ h1{margin:0;font-size:30px;line-height:1.1;font-weight:600;letter-spacing:-.045e
 .name{font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere}
 .meta{font:12px var(--mono);color:var(--mut);margin-top:2px;display:flex;gap:10px}
 .meta button{font:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.rest .name,.rest .strip{opacity:.5}
 .strip{display:flex;gap:2px;margin-top:10px}
 .ctl{grid-row:1 / span 2;grid-column:2;display:flex;gap:8px;align-items:center}
 .box{width:40px;height:40px;border:1.5px solid rgba(var(--ink-rgb),.35);border-radius:10px;display:grid;place-items:center;transition:background .12s,border-color .12s}
@@ -101,6 +102,9 @@ textarea{height:180px;padding:10px 12px;font:12px var(--mono)}
 .seg button{height:40px;font-weight:500;color:var(--mut)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .two{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.days button{height:38px;border:1px solid var(--line);border-radius:8px;font:12px var(--mono);color:var(--mut)}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cnt{display:none} form.count .cnt{display:block}
 .act{display:flex;gap:8px;margin-top:20px;justify-content:flex-end}
 .act .bad{margin-right:auto}
@@ -135,6 +139,11 @@ const val = (h,k) => (S.log[k] && S.log[k][h.id]) || 0;
 const goal = h => h.type === "check" ? 1 : h.target;
 const ratio = (h,k) => Math.min(1, val(h,k) / goal(h));
 const done = (h,k) => ratio(h,k) >= 1;
+const ALL = [0,1,2,3,4,5,6];
+const DAY = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const ORDER = [1,2,3,4,5,6,0];
+const sched = (h,d) => (h.days || ALL).includes(d.getDay());
+const daysTxt = h => { const d = h.days || ALL; return d.length === 7 ? "Every day" : ORDER.filter(i => d.includes(i)).map(i => DAY[i]).join(" "); };
 const lvl = r => r <= 0 ? 0 : r < .5 ? 1 : r < 1 ? 2 : 3;
 const num = v => String(Number(v.toFixed(2)));
 function setVal(h,k,v){
@@ -145,10 +154,11 @@ function setVal(h,k,v){
   save(); render();
 }
 function streak(h){
-  let d = today();
-  if (!done(h, ds(d))) d = addDays(d,-1);
-  let n = 0;
-  while (n < 3650 && done(h, ds(d))) { n++; d = addDays(d,-1); }
+  let d = today(), n = 0;
+  for (let i = 0; i < 3650; i++, d = addDays(d,-1)) {
+    if (done(h, ds(d))) n++;
+    else if (sched(h,d) && i > 0) break;
+  }
   return n;
 }
 function best(h){
@@ -156,14 +166,18 @@ function best(h){
   if (!keys.length) return 0;
   let b = 0, c = 0;
   for (let d = fromKey(keys[0]), t = today(); d <= t; d = addDays(d,1)) {
-    if (done(h, ds(d))) { c++; b = Math.max(b,c); } else c = 0;
+    if (done(h, ds(d))) { c++; b = Math.max(b,c); } else if (sched(h,d)) c = 0;
   }
   return b;
 }
 function rate30(h){
-  let n = 0, t = today();
-  for (let i = 0; i < 30; i++) if (done(h, ds(addDays(t,-i)))) n++;
-  return Math.round(n / 30 * 100);
+  let n = 0, s = 0, t = today();
+  for (let i = 0; i < 30; i++) {
+    const d = addDays(t,-i), ok = done(h, ds(d));
+    if (ok || sched(h,d)) s++;
+    if (ok) n++;
+  }
+  return s ? Math.round(n / s * 100) : 0;
 }
 
 /* dom helper */
@@ -199,7 +213,7 @@ function vToday(){
   const title = isToday ? "Today" : same(cur, addDays(today(),-1)) ? "Yesterday"
     : cur.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
   const full = cur.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  const n = S.habits.filter(x => done(x,k)).length, total = S.habits.length;
+  const due = S.habits.filter(x => sched(x,cur) || done(x,k)), n = due.filter(x => done(x,k)).length, total = due.length;
   const out = [
     h("header", {class:"head"},
       h("div", {}, h("h1", {}, title), h("p", {class:"sub"}, full)),
@@ -207,9 +221,9 @@ function vToday(){
         h("button", {"aria-label":"Previous day", onclick: () => { cur = addDays(cur,-1); render(); }}, "‹"),
         h("button", {"aria-label":"Next day", disabled: isToday, onclick: () => { cur = addDays(cur,1); render(); }}, "›")))
   ];
-  if (!total) return [...out, emptyState()];
+  if (!S.habits.length) return [...out, emptyState()];
   out.push(
-    h("div", {class:"bar", role:"progressbar", "aria-valuenow":n, "aria-valuemax":total}, h("i", {style:`width:${n/total*100}%`})),
+    h("div", {class:"bar", role:"progressbar", "aria-valuenow":n, "aria-valuemax":total}, h("i", {style:`width:${total ? n/total*100 : 0}%`})),
     h("div", {class:"sum"}, h("b", {}, n), ` of ${total} done`));
   for (const x of S.habits) out.push(row(x,k));
   return out;
@@ -226,9 +240,10 @@ function strip(x){
 
 function row(x,k){
   const v = val(x,k), s = streak(x);
-  const streakTxt = h("span", {}, s ? `${s} day streak` : "no streak");
+  const rest = !sched(x, fromKey(k)) && v === 0;
+  const streakTxt = h("span", {}, rest ? "Rest day" : s ? `${s} day streak` : "no streak");
   if (x.type === "check") {
-    return h("div", {class:"row"},
+    return h("div", {class: "row" + (rest ? " rest" : "")},
       h("div", {}, h("div", {class:"name"}, x.name), h("div", {class:"meta"}, streakTxt), strip(x)),
       h("div", {class:"ctl"},
         h("button", {class:"box", "aria-pressed": v >= 1, "aria-label": x.name, onclick: () => setVal(x,k, v >= 1 ? 0 : 1)}, CHECK())));
@@ -238,7 +253,7 @@ function row(x,k){
     const r = prompt(`${x.name}${u}`, num(v));
     if (r !== null && r.trim() !== "" && isFinite(r)) setVal(x,k,Number(r));
   }}, `${num(v)} / ${num(x.target)}${u}`);
-  return h("div", {class:"row"},
+  return h("div", {class: "row" + (rest ? " rest" : "")},
     h("div", {}, h("div", {class:"name"}, x.name), h("div", {class:"meta"}, edit, streakTxt), strip(x)),
     h("div", {class:"ctl"},
       h("button", {class:"step", disabled: v <= 0, "aria-label":"Decrease", onclick: () => setVal(x,k, v - x.step)}, "−"),
@@ -277,7 +292,7 @@ function vManage(){
   else out.push(h("div", {class:"list"}, S.habits.map(x =>
     h("div", {class:"row"},
       h("div", {}, h("div", {class:"name"}, x.name),
-        h("div", {class:"meta"}, x.type === "check" ? "Yes or no" : `${num(x.target)}${x.unit ? " " + x.unit : ""} a day, step ${num(x.step)}`)),
+        h("div", {class:"meta"}, (x.type === "check" ? "Yes or no" : `${num(x.target)}${x.unit ? " " + x.unit : ""}, step ${num(x.step)}`) + " · " + daysTxt(x))),
       h("button", {class:"btn", onclick: () => editHabit(x)}, "Edit")))));
   out.push(h("div", {class:"sec"}, "Backup"),
     h("p", {class:"mut"}, "Data lives only on this phone. Copy a backup now and then."),
@@ -291,7 +306,7 @@ function open(...kids){ dlg.replaceChildren(...kids); if (!dlg.open) dlg.showMod
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
 function editHabit(old){
-  const m = old ? {...old} : {id: Math.random().toString(36).slice(2,9), name:"", type:"check", target:1, unit:"", step:1, created: ds(today())};
+  const m = old ? {...old, days:[...(old.days || ALL)]} : {id: Math.random().toString(36).slice(2,9), name:"", type:"check", target:1, unit:"", step:1, days:[...ALL], created: ds(today())};
   const name = h("input", {type:"text", required:true, maxlength:40, value:m.name, autocomplete:"off", placeholder:"Read, Water, Gym"});
   const target = h("input", {type:"number", inputmode:"decimal", min:"0.01", step:"any", value:m.target, required:true});
   const unit = h("input", {type:"text", maxlength:12, value:m.unit, placeholder:"ml, min, pages"});
@@ -305,6 +320,14 @@ function editHabit(old){
     h("h2", {}, old ? "Edit habit" : "New habit"),
     h("label", {}, "Name"), name,
     h("label", {}, "Type"), h("div", {class:"seg"}, bYes, bCnt),
+    h("label", {}, "Days"), h("div", {class:"days"}, ORDER.map(i => {
+      const b = h("button", {type:"button", "aria-pressed": m.days.includes(i), onclick: () => {
+        if (m.days.includes(i)) { if (m.days.length === 1) return; m.days = m.days.filter(z => z !== i); }
+        else m.days.push(i);
+        b.setAttribute("aria-pressed", m.days.includes(i));
+      }}, DAY[i].slice(0,2));
+      return b;
+    })),
     h("div", {class:"cnt"}, h("div", {class:"two"},
       h("div", {}, h("label", {}, "Daily goal"), target),
       h("div", {}, h("label", {}, "Unit"), unit),
