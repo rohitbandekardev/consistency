@@ -34,5 +34,7 @@ def png(size, path):
         + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
     open(path, "wb").write(data)
 
-png(180, "icon-180.png")
-png(512, "icon-512.png")
+import os
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+png(180, os.path.join(OUT, "icon-180.png"))
+png(512, os.path.join(OUT, "icon-512.png"))
